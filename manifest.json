@@ -11,7 +11,9 @@
   ],
   "host_permissions": [
     "http://127.0.0.1:47821/*",
-    "https://generativelanguage.googleapis.com/*"
+    "https://generativelanguage.googleapis.com/*",
+    "https://*/*",
+    "http://*/*"
   ],
   "background": {
     "service_worker": "background/service-worker.js"

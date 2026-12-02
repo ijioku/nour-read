@@ -1,10 +1,131 @@
-// Lumina Read Aloud — Smart Picture & Visual Chart Describer
-// Works instantly offline using rich DOM/alt/figcaption/SVG extraction, AND upgrades
-// automatically to Gemini Vision when the user provides their own API key in Settings.
+// Nour Read — Smart Picture & Visual Chart Classifier + Full-Res AI Vision Describer
+// 1) Completely ignores interactive map & canvas apps (Google Maps, Earth, Figma, Canva, Miro)
+// 2) Accurately separates real Pictures vs. real Graphs/Charts vs. UI icons
+// 3) Sends crisp full-resolution image bytes (or SVG/Canvas PNG) directly to Gemini Vision without activeTab failures
 
-window.LuminaImageDescriber = (() => {
+window.NourImageDescriber = (() => {
+  const CHART_KEYWORD_RE =
+    /\b(chart|graph|plot|diagram|histogram|bar[-_\s]?chart|pie[-_\s]?chart|line[-_\s]?chart|scatter|infographic|statistics|stats|highcharts|echarts|apexcharts|recharts|plotly|chartjs|canvasjs|d3|c3|ct-chart)\b/i;
+
+  const MAP_OR_APP_RE =
+    /\b(gm-style|mapbox|leaflet|ol-viewport|google-map|map-canvas|streetview|webgl|threejs|unity|phaser|monaco-editor)\b/i;
+
+  function isInteractiveSpatialApp() {
+    const url = window.location.href || '';
+    const host = (window.location.hostname || '').toLowerCase();
+    return (
+      /google\.[^/]+\/maps/i.test(url) ||
+      host.includes('maps.apple.com') ||
+      host.includes('earth.google.com') ||
+      host.includes('openstreetmap.org') ||
+      host.includes('figma.com') ||
+      host.includes('canva.com') ||
+      host.includes('miro.com') ||
+      host.includes('excalidraw.com')
+    );
+  }
+
   function cleanText(str) {
     return (str || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function getHintString(el) {
+    const parent = el.parentElement;
+    const grand = parent ? parent.parentElement : null;
+    const fig = el.closest('figure');
+    const figCap = fig ? cleanText(fig.querySelector('figcaption')?.innerText) : '';
+    return [
+      typeof el.className === 'string' ? el.className : el.getAttribute('class') || '',
+      el.id || '',
+      el.getAttribute('alt') || '',
+      el.getAttribute('aria-label') || '',
+      el.getAttribute('title') || '',
+      el.getAttribute('data-chart') || '',
+      parent ? (typeof parent.className === 'string' ? parent.className : parent.getAttribute('class') || '') : '',
+      parent ? parent.id || '' : '',
+      grand ? (typeof grand.className === 'string' ? grand.className : grand.getAttribute('class') || '') : '',
+      figCap
+    ].join(' ');
+  }
+
+  function isInsideMapOrInteractiveApp(el) {
+    if (isInteractiveSpatialApp()) return true;
+    if (el.closest('[role="application"], .gm-style, .leaflet-container, .mapboxgl-map, #map, #scene')) {
+      return true;
+    }
+    return MAP_OR_APP_RE.test(getHintString(el));
+  }
+
+  // Returns 'chart' | 'image' | 'none'
+  function classifyVisualElement(el) {
+    if (!el || !(el instanceof Element)) return 'none';
+
+    const tag = el.tagName.toLowerCase();
+    // On map and design apps (Google Maps, Figma...), the drawing surfaces are never graphs,
+    // but real photos (like a restaurant's pictures in the Maps side panel) still get described
+    if (isInteractiveSpatialApp() && tag !== 'img') return 'none';
+    if (tag !== 'img' && tag !== 'canvas' && tag !== 'svg') return 'none';
+
+    const rect = el.getBoundingClientRect();
+    const hints = getHintString(el);
+
+    // 1. <canvas> — ONLY a graph if it has real chart markers and is NOT a map/game viewport
+    if (tag === 'canvas') {
+      if (isInsideMapOrInteractiveApp(el)) return 'none';
+      if (rect.width < 160 || rect.height < 110) return 'none';
+      const isFullscreenViewport = rect.width > window.innerWidth * 0.72 && rect.height > window.innerHeight * 0.65;
+      if (isFullscreenViewport && !CHART_KEYWORD_RE.test(hints)) return 'none';
+      if (CHART_KEYWORD_RE.test(hints) || el.getAttribute('role') === 'img') {
+        return 'chart';
+      }
+      return 'none';
+    }
+
+    // 2. <svg> — ONLY a graph if it has chart markers OR numeric axes + data shapes
+    if (tag === 'svg') {
+      if (isInsideMapOrInteractiveApp(el)) return 'none';
+      if (rect.width < 160 || rect.height < 110) return 'none';
+      if (CHART_KEYWORD_RE.test(hints)) return 'chart';
+
+      const textNodes = Array.from(el.querySelectorAll('text'))
+        .map((t) => cleanText(t.textContent))
+        .filter((t) => t.length > 0 && t.length < 60);
+      const numericCount = textNodes.filter((t) => /^[-+]?[$€£¥]?\d[\d.,]*%?$/.test(t)).length;
+      const shapeCount = el.querySelectorAll('rect, path, circle, line, polygon').length;
+      if (numericCount >= 3 && shapeCount >= 4) {
+        return 'chart';
+      }
+      return 'none';
+    }
+
+    // 3. <img> — real photos/illustrations or chart images (skip icons, avatars, map tiles)
+    if (tag === 'img') {
+      // Skip pictures that sit inside the map itself (map tiles, pins, street view)
+      if (el.closest('[role="application"], .gm-style, .leaflet-container, .mapboxgl-map, #map, #scene')) return 'none';
+      if (MAP_OR_APP_RE.test(getHintString(el))) return 'none';
+      // Skip map tile images by their web address (Google, Mapbox, OpenStreetMap tile servers)
+      const tileSrc = el.currentSrc || el.getAttribute('src') || '';
+      if (/\/vt\/|\/kh\?|khms\d|maps\.googleapis|maps\.gstatic|tile\.openstreetmap|api\.mapbox|\/tiles?\//i.test(tileSrc)) return 'none';
+      if (rect.width < 110 || rect.height < 90) return 'none';
+      if (el.naturalWidth > 0 && (el.naturalWidth < 80 || el.naturalHeight < 60)) return 'none';
+      if (el.getAttribute('role') === 'presentation' || el.getAttribute('aria-hidden') === 'true') return 'none';
+
+      const src = el.currentSrc || el.getAttribute('src') || '';
+      if (/\b(icon|logo|favicon|sprite|avatar|badge|emoji)\b/i.test(`${src} ${el.className || ''}`) && rect.width < 180) {
+        return 'none';
+      }
+
+      if (CHART_KEYWORD_RE.test(`${hints} ${src}`)) {
+        return 'chart';
+      }
+      return 'image';
+    }
+
+    return 'none';
+  }
+
+  function isLikelyChartOrGraph(el) {
+    return classifyVisualElement(el) === 'chart';
   }
 
   function getSurroundingContext(el) {
@@ -21,41 +142,17 @@ window.LuminaImageDescriber = (() => {
     const aria = cleanText(el.getAttribute('aria-label'));
     if (aria && aria !== alt) pieces.push(`Label: ${aria}`);
 
-    // Nearest heading or paragraph for context
-    const parent = (fig || el).parentElement;
-    if (parent) {
-      const prev = (fig || el).previousElementSibling;
-      if (prev && cleanText(prev.innerText)) {
-        pieces.push(`Nearby text: ${cleanText(prev.innerText).slice(0, 220)}`);
-      }
+    const prev = (fig || el).previousElementSibling;
+    if (prev && cleanText(prev.innerText)) {
+      pieces.push(`Nearby text: ${cleanText(prev.innerText).slice(0, 220)}`);
     }
     return pieces.join('. ');
   }
 
-  // Check whether an image, canvas, or SVG looks like a chart, graph, or math diagram
-  function isLikelyChartOrGraph(el) {
-    // Get the element's lowercase HTML tag name
+  function buildLocalImageDescription(el, kind, note) {
     const tag = el.tagName.toLowerCase();
-    // Canvas and SVG visuals are almost always charts, graphs, or diagrams
-    if (tag === 'canvas' || tag === 'svg') return true;
-    // Also inspect the nearest figure caption or parent container for chart hints
-    const fig = el.closest('figure');
-    const figText = fig ? cleanText(fig.querySelector('figcaption')?.innerText) : '';
-    const parentHint = el.parentElement
-      ? `${el.parentElement.className || ''} ${el.parentElement.id || ''} ${el.parentElement.getAttribute('aria-label') || ''}`
-      : '';
-    // Combine all text clues from the image, its wrapper, and its caption
-    const textHint = `${el.className || ''} ${el.id || ''} ${el.getAttribute('alt') || ''} ${el.getAttribute('title') || ''} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('src') || ''} ${parentHint} ${figText}`;
-    // Match common chart, graph, data visualization, and math diagram keywords
-    return /\b(chart|graph|plot|diagram|histogram|bar[-_\s]?chart|pie[-_\s]?chart|line[-_\s]?chart|infographic|stats|scatter|boxplot|heatmap|candlestick|analytics|trend|flowchart|mermaid|equation|formula|matrix|axis|axes|curve|highcharts|echarts|plotly|recharts|chartjs|d3)\b/i.test(
-      textHint
-    );
-  }
-
-  function buildLocalImageDescription(el) {
-    const tag = el.tagName.toLowerCase();
-    if (tag === 'svg') {
-      return window.LuminaTableNarrator.describeSvgOrChart(el);
+    if (tag === 'svg' && kind === 'chart') {
+      return window.NourTableNarrator.describeSvgOrChart(el);
     }
 
     const alt = cleanText(el.getAttribute('alt'));
@@ -63,17 +160,10 @@ window.LuminaImageDescriber = (() => {
     const aria = cleanText(el.getAttribute('aria-label'));
     const fig = el.closest('figure');
     const figcaption = fig ? cleanText(fig.querySelector('figcaption')?.innerText) : '';
-    const isChart = isLikelyChartOrGraph(el);
 
     const parts = [];
-    if (isChart) {
-      parts.push('This looks like a chart or graph.');
-    } else {
-      parts.push('Here is a description of this picture.');
-    }
-
     if (alt && alt.length > 2) {
-      parts.push(alt.endsWith('.') ? alt : `${alt}.`);
+      parts.push(`The webpage's alt-text says: ${alt.endsWith('.') ? alt : alt + '.'}`);
     }
     if (figcaption && figcaption !== alt) {
       parts.push(`The caption says: ${figcaption}.`);
@@ -83,106 +173,110 @@ window.LuminaImageDescriber = (() => {
       parts.push(`It is labeled: ${aria}.`);
     }
 
-    // If no alt/caption exists, try deriving a clue from filename & nearby context
-    if (parts.length === 1) {
-      const src = el.getAttribute('src') || '';
-      const filenameMatch = src.split('/').pop()?.split('?')[0]?.replace(/\.[a-z0-9]+$/i, '');
-      const readableName = filenameMatch
-        ? filenameMatch.replace(/[-_]+/g, ' ').replace(/\b\d{4,}\b/g, '').trim()
-        : '';
-      if (readableName && readableName.length >= 4 && !/^(img|image|photo|pic|unnamed|download)$/i.test(readableName)) {
-        parts.push(`The image file is named "${readableName}".`);
-      } else {
-        parts.push('This website did not include written alt-text for this image.');
-      }
+    if (parts.length === 0) {
       parts.push(
-        'Tip: Add your own Gemini API key in the Nour Read popup settings to unlock full AI visual descriptions of any picture or graph.'
+        kind === 'chart'
+          ? 'This website did not include written statistics for this graph.'
+          : 'This website did not include a written description for this picture.'
       );
     }
 
+    if (note) {
+      parts.push(note);
+    } else {
+      parts.push(
+        'To let Nour Read actually look inside the picture and describe exact details like faces, colors, or graph numbers, paste your free Gemini API key in Nour Read Settings under AI Vision.'
+      );
+    }
     return parts.join(' ');
   }
 
-  // Capture an element as base64 PNG (works even for cross-origin images & <canvas> graphs!)
-  async function captureElementAsBase64(el) {
-    // Fast path 1: <canvas> direct export
-    if (el.tagName.toLowerCase() === 'canvas') {
-      try {
-        const dataUrl = el.toDataURL('image/png');
-        return { base64: dataUrl.split(',')[1], mimeType: 'image/png' };
-      } catch (e) {
-        // Tainted canvas — fall through to tab capture crop
-      }
-    }
-
-    // Fast path 2: scroll element into view and crop a viewport screenshot from the service worker
-    el.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
-    await new Promise((r) => setTimeout(r, 120));
-
-    const rect = el.getBoundingClientRect();
-    if (rect.width < 10 || rect.height < 10) return null;
-
-    const captureRes = await chrome.runtime.sendMessage({ type: 'CAPTURE_VISIBLE_TAB' });
-    if (!captureRes || !captureRes.ok || !captureRes.dataUrl) return null;
-
-    return await cropDataUrl(captureRes.dataUrl, rect);
-  }
-
-  function cropDataUrl(dataUrl, rect) {
+  // Convert an <svg> chart directly into a crisp PNG data URL without needing captureVisibleTab
+  function svgElementToPngBase64(svgEl) {
     return new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => {
-        const dpr = window.devicePixelRatio || 1;
-        const sx = Math.max(0, Math.round(rect.left * dpr));
-        const sy = Math.max(0, Math.round(rect.top * dpr));
-        const sw = Math.min(img.width - sx, Math.round(rect.width * dpr));
-        const sh = Math.min(img.height - sy, Math.round(rect.height * dpr));
-        if (sw <= 4 || sh <= 4) {
+      try {
+        const rect = svgEl.getBoundingClientRect();
+        const w = Math.max(200, Math.min(1024, Math.round(rect.width)));
+        const h = Math.max(150, Math.min(1024, Math.round(rect.height)));
+        const clone = svgEl.cloneNode(true);
+        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        clone.setAttribute('width', String(w));
+        clone.setAttribute('height', String(h));
+        const xml = new XMLSerializer().serializeToString(clone);
+        const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(url);
+          const out = canvas.toDataURL('image/png');
+          resolve({ imageBase64: out.split(',')[1], mimeType: 'image/png' });
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
           resolve(null);
-          return;
-        }
-        // Cap max dimension at 1024px for fast AI vision processing
-        const scale = Math.min(1, 1024 / Math.max(sw, sh));
-        const cw = Math.max(1, Math.round(sw * scale));
-        const ch = Math.max(1, Math.round(sh * scale));
-
-        const canvas = document.createElement('canvas');
-        canvas.width = cw;
-        canvas.height = ch;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
-        const out = canvas.toDataURL('image/jpeg', 0.85);
-        resolve({ base64: out.split(',')[1], mimeType: 'image/jpeg' });
-      };
-      img.onerror = () => resolve(null);
-      img.src = dataUrl;
+        };
+        img.src = url;
+      } catch (e) {
+        resolve(null);
+      }
     });
   }
 
-  async function describeElement(el) {
-    const kind = isLikelyChartOrGraph(el) ? 'chart' : 'image';
-    const contextText = getSurroundingContext(el);
+  // Extract visual payload for Gemini Vision:
+  // - <img>: direct data: URL OR full-res https URL fetched cleanly by background service worker!
+  // - <canvas>: direct toDataURL()
+  // - <svg>: direct offscreen PNG rasterization
+  async function extractVisualPayload(el) {
+    const tag = el.tagName.toLowerCase();
 
-    // Safely read the optional Gemini API key (prevents "Extension context invalidated" if a tab wasn't refreshed after Reload)
-    let geminiApiKey = '';
-    try {
-      if (chrome?.runtime?.id && chrome?.storage?.local) {
-        const stored = await chrome.storage.local.get(['geminiApiKey']);
-        geminiApiKey = stored?.geminiApiKey || '';
+    if (tag === 'img') {
+      const src = el.currentSrc || el.getAttribute('src') || '';
+      if (src.startsWith('data:image/')) {
+        const match = src.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
+        if (match && match[1] !== 'image/svg+xml') {
+          return { imageBase64: match[2], mimeType: match[1] };
+        }
       }
-    } catch (e) {
-      // Extension was reloaded while this tab stayed open — fall back cleanly to local description
-      geminiApiKey = '';
+      if (/^https?:\/\//i.test(src)) {
+        return { imageUrl: src };
+      }
     }
 
+    if (tag === 'canvas') {
+      try {
+        const dataUrl = el.toDataURL('image/png');
+        return { imageBase64: dataUrl.split(',')[1], mimeType: 'image/png' };
+      } catch (e) {}
+    }
+
+    if (tag === 'svg') {
+      const svgPng = await svgElementToPngBase64(el);
+      if (svgPng) return svgPng;
+    }
+
+    return null;
+  }
+
+  async function describeElement(el) {
+    const classified = classifyVisualElement(el);
+    const kind = classified === 'chart' ? 'chart' : 'image';
+    const contextText = getSurroundingContext(el);
+
+    const { geminiApiKey } = await chrome.storage.local.get(['geminiApiKey']);
     if (geminiApiKey && geminiApiKey.trim()) {
       try {
-        const captured = await captureElementAsBase64(el);
-        if (captured && captured.base64) {
+        const payload = await extractVisualPayload(el);
+        if (payload) {
           const aiRes = await chrome.runtime.sendMessage({
             type: 'AI_DESCRIBE_VISUAL',
-            imageBase64: captured.base64,
-            mimeType: captured.mimeType,
+            ...payload,
             contextText,
             kind
           });
@@ -193,20 +287,29 @@ window.LuminaImageDescriber = (() => {
               text: aiRes.description
             };
           }
+          if (aiRes && aiRes.error) {
+            return {
+              source: 'local',
+              kind,
+              text: buildLocalImageDescription(el, kind, `AI Vision notice: ${aiRes.error}.`)
+            };
+          }
         }
       } catch (err) {
-        // Gracefully fall back to local describer
+        // Fall through to local describer
       }
     }
 
     return {
       source: 'local',
       kind,
-      text: buildLocalImageDescription(el)
+      text: buildLocalImageDescription(el, kind)
     };
   }
 
   return {
+    isInteractiveSpatialApp,
+    classifyVisualElement,
     describeElement,
     isLikelyChartOrGraph,
     buildLocalImageDescription

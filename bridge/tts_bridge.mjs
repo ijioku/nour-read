@@ -9,8 +9,11 @@ import { EdgeTTS, Constants } from '@andresaya/edge-tts';
 const HOST = '127.0.0.1';
 const PORT = 47821;
 
-// The 7 supported 24kHz natural voices (US & UK, female & male)
+// The 9 supported 24kHz natural voices (Nigerian, US & UK, female & male)
 const VOICE_MAP = {
+  // Nigerian English voices
+  ezinne_ng: { shortName: 'en-NG-EzinneNeural',             label: 'Microsoft Ezinne (Nigerian English Female)' },
+  abeo_ng:   { shortName: 'en-NG-AbeoNeural',               label: 'Microsoft Abeo (Nigerian English Male)' },
   ava_us:    { shortName: 'en-US-AvaMultilingualNeural',    label: 'Microsoft Ava HD (US Female)' },
   aria_us:   { shortName: 'en-US-AriaNeural',               label: 'Microsoft Aria (US Female)' },
   jenny_us:  { shortName: 'en-US-JennyNeural',              label: 'Microsoft Jenny (US Female)' },

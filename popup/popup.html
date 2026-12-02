@@ -70,12 +70,23 @@
       </div>
     </section>
 
+    <!-- Paste anything and hear it in the chosen voice (sent to the player on this page) -->
+    <section class="card paste-card">
+      <label class="field-label" for="pasteText">Paste Text to Read Aloud</label>
+      <textarea id="pasteText" class="paste-text" rows="4" maxlength="50000" placeholder="Paste or type any text here, pick a voice above, then press Read it"></textarea>
+      <div class="paste-row">
+        <span class="paste-hint" id="pasteHint"></span>
+        <button class="btn ghost small" id="btnPasteClear" type="button">Clear</button>
+        <button class="btn primary small" id="btnPasteRead" type="button">▶ Read it</button>
+      </div>
+    </section>
+
     <!-- Smart Experience Toggles -->
     <section class="card toggles-card">
       <label class="toggle-item">
         <div>
-          <div class="toggle-title">Clutter-Free Hover Play Button</div>
-          <div class="toggle-sub">Shows 1 button on hovered paragraph, table, or picture</div>
+          <div class="toggle-title">Detection (Hover Play Button)</div>
+          <div class="toggle-sub">On: shows 1 button on hovered paragraph, table, or picture. Off: nothing pops up</div>
         </div>
         <input type="checkbox" id="toggleHover" checked />
       </label>
@@ -87,6 +98,15 @@
           <div class="toggle-sub" id="siteMuteHost">Mute hover buttons on the current website only</div>
         </div>
         <input type="checkbox" id="toggleSiteMute" />
+      </label>
+
+      <!-- Show the floating player tall and narrow instead of wide -->
+      <label class="toggle-item">
+        <div>
+          <div class="toggle-title">Vertical Mini Player</div>
+          <div class="toggle-sub">Shows the floating player tall and narrow (also the ⇅ button on the player)</div>
+        </div>
+        <input type="checkbox" id="toggleDockVertical" />
       </label>
 
       <label class="toggle-item">

@@ -8,6 +8,6 @@
     "start": "node tts_bridge.mjs"
   },
   "dependencies": {
-    "@andresaya/edge-tts": "^2.1.4"
+    "@andresaya/edge-tts": "1.9.1"
   }
 }

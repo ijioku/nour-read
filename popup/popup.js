@@ -1,4 +1,4 @@
-// Lumina Read Aloud — Popup Controller
+// Nour Read — Popup Controller
 
 const NEURAL_VOICES = [
   { id: 'ava_us', label: '👩 ✨ Ava HD — US Female (24kHz Default)', lang: 'en-US' },
@@ -25,7 +25,9 @@ let currentSettings = {
   // Hostnames where hover buttons are paused by the user
   mutedHosts: [],
   languageFilter: 'all',
-  geminiApiKey: ''
+  geminiApiKey: '',
+  // true = the floating player is shown tall and narrow
+  dockVertical: false
 };
 let bridgeOnline = false;
 let speechVoices = [];
@@ -141,6 +143,8 @@ async function init() {
   $('toggleVisuals').checked = Boolean(currentSettings.describeImagesAndTables);
   $('toggleSkipLinks').checked = currentSettings.skipLinksAndCode !== false;
   $('toggleHighlight').checked = Boolean(currentSettings.highlightReading);
+  // Show the saved vertical-player choice
+  $('toggleDockVertical').checked = Boolean(currentSettings.dockVertical);
 
   // Detect the active tab's hostname so the per-site mute toggle reflects this website
   try {
@@ -259,6 +263,31 @@ $('btnSaveKey').addEventListener('click', async () => {
     status.textContent = '';
   }, 2500);
 });
+
+// Vertical player switch: save it (the player on every tab follows)
+$('toggleDockVertical').addEventListener('change', () => {
+  chrome.storage.local.set({ dockVertical: $('toggleDockVertical').checked });
+});
+
+// Paste box: send the text to the player on the current page, which reads it in the chosen voice
+$('btnPasteRead').addEventListener('click', async () => {
+  // The text typed or pasted, trimmed
+  const text = $('pasteText').value.trim();
+  // Nothing there: say so
+  if (!text) { $('pasteHint').textContent = 'Paste some text first.'; return; }
+  // Find the tab the user is looking at
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  try {
+    // Ask that page's player to read it
+    await chrome.tabs.sendMessage(tab.id, { type: 'CMD_READ_TEXT', text });
+    $('pasteHint').textContent = 'Reading…';
+  } catch (e) {
+    // Chrome's own pages (new tab, settings, Web Store) can't run the player
+    $('pasteHint').textContent = 'Open any normal web page first, then try again.';
+  }
+});
+// Clear button empties the box
+$('btnPasteClear').addEventListener('click', () => { $('pasteText').value = ''; $('pasteHint').textContent = ''; $('pasteText').focus(); });
 
 $('btnReadSelection').addEventListener('click', () => sendToActiveTab({ type: 'CMD_READ_SELECTION' }));
 $('btnReadPage').addEventListener('click', () => sendToActiveTab({ type: 'CMD_READ_PAGE' }));

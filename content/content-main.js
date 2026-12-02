@@ -1,12 +1,15 @@
-// Lumina Read Aloud — Main Content Script
+// Nour Read — Main Content Script
 // Isolated Shadow DOM Floating Player, Single Clutter-Free Hover Button,
 // Selection Pill, Reading Queue, Dual-Engine 24kHz Neural + All-Language TTS.
 
 (() => {
-  if (window.__LUMINA_READ_ALOUD_LOADED__) return;
-  window.__LUMINA_READ_ALOUD_LOADED__ = true;
+  if (window.__NOUR_READ_LOADED__) return;
+  window.__NOUR_READ_LOADED__ = true;
 
   const NEURAL_VOICES = [
+    // Nigerian English voices (best for Nigerian names and places)
+    { id: 'ezinne_ng', label: '👩 ✨ Ezinne — Nigerian English Female', short: 'Ezinne NG', lang: 'en-NG' },
+    { id: 'abeo_ng', label: '👨 ✨ Abeo — Nigerian English Male', short: 'Abeo NG', lang: 'en-NG' },
     { id: 'ava_us', label: '👩 ✨ Ava HD — US Female (24kHz)', short: 'Ava HD', lang: 'en-US' },
     { id: 'aria_us', label: '👩 ✨ Aria — US Female (Warm)', short: 'Aria', lang: 'en-US' },
     { id: 'jenny_us', label: '👩 ✨ Jenny — US Female (Friendly)', short: 'Jenny', lang: 'en-US' },
@@ -31,7 +34,9 @@
       skipLinksAndCode: true,
       // List of hostnames where the user muted hover buttons
       mutedHosts: [],
-      languageFilter: 'all'
+      languageFilter: 'all',
+      // true = the floating player is shown tall and narrow (vertical)
+      dockVertical: false
     },
     bridgeOnline: false,
     queue: [], // Array<{ text: string, el: Element|null, label: string }>
@@ -56,6 +61,8 @@
     hoverBtnY: 0,
     hoverHideTimer: null,
     hoverIntentTimer: null,
+    hoverAutoDismissTimer: null,
+    dismissedHoverEl: null,
     hoverRafPending: false,
     speechTimer: null,
     lastContextTarget: null,
@@ -123,7 +130,7 @@
 
   // --- 1. Create Isolated Shadow DOM Host ---
   const host = document.createElement('div');
-  host.id = 'lumina-read-aloud-root';
+  host.id = 'nour-read-root';
   host.style.cssText = 'all: initial; position: fixed; z-index: 2147483647; pointer-events: none; top: 0; left: 0; width: 0; height: 0;';
   document.documentElement.appendChild(host);
   const shadow = host.attachShadow({ mode: 'open' });
@@ -136,7 +143,7 @@
       }
       * { box-sizing: border-box; }
 
-      .lumina-root {
+      .nour-root {
         --bg: rgba(255, 255, 255, 0.94);
         --bg-solid: #ffffff;
         --surface: #f4f5f9;
@@ -152,7 +159,7 @@
         color: var(--text);
       }
 
-      .lumina-root[data-theme="dark"] {
+      .nour-root[data-theme="dark"] {
         --bg: rgba(15, 23, 32, 0.94);
         --bg-solid: #0f1720;
         --surface: #162230;
@@ -168,7 +175,7 @@
       }
 
       /* Single Clutter-Free Hover Action Button (GPU-accelerated smooth glide & fade) */
-      .lumina-hover-btn {
+      .nour-hover-btn {
         position: fixed;
         top: 0;
         left: 0;
@@ -202,32 +209,32 @@
         z-index: 2147483645;
       }
       /* Disable position transition on the first reveal so the pill fades in right at the target */
-      .lumina-hover-btn.no-glide {
+      .nour-hover-btn.no-glide {
         transition: opacity 0.14s ease, background-color 0.15s ease, color 0.15s ease;
       }
-      .lumina-hover-btn.visible {
+      .nour-hover-btn.visible {
         opacity: 1;
         pointer-events: auto;
         transform: translate3d(var(--hx, 0px), var(--hy, 0px), 0) scale(1);
       }
-      .lumina-hover-btn.visible:hover {
+      .nour-hover-btn.visible:hover {
         background: var(--accent);
         color: var(--accent-text);
         border-color: var(--accent);
         transform: translate3d(var(--hx, 0px), calc(var(--hy, 0px) - 1px), 0) scale(1.04);
       }
-      .lumina-hover-btn .dot {
+      .nour-hover-btn .dot {
         width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
       }
-      .lumina-hover-btn:hover .dot { background: #ffffff; }
+      .nour-hover-btn:hover .dot { background: #ffffff; }
       @media (prefers-reduced-motion: reduce) {
-        .lumina-hover-btn {
+        .nour-hover-btn {
           transition: opacity 0.08s ease;
         }
       }
 
       /* Selection Floating Pill */
-      .lumina-selection-pill {
+      .nour-selection-pill {
         position: fixed;
         pointer-events: auto;
         display: none;
@@ -241,14 +248,14 @@
         -webkit-backdrop-filter: blur(14px);
         box-shadow: var(--pill-shadow);
         z-index: 2147483646;
-        animation: luminaPop 0.14s ease-out;
+        animation: nourPop 0.14s ease-out;
       }
-      .lumina-selection-pill.visible { display: inline-flex; }
-      @keyframes luminaPop {
+      .nour-selection-pill.visible { display: inline-flex; }
+      @keyframes nourPop {
         from { opacity: 0; transform: translateY(4px) scale(0.96); }
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
-      .lumina-sel-action {
+      .nour-sel-action {
         border: none;
         background: transparent;
         color: var(--text);
@@ -263,15 +270,15 @@
         transition: background 0.15s ease, color 0.15s ease;
         white-space: nowrap;
       }
-      .lumina-sel-action.primary {
+      .nour-sel-action.primary {
         background: var(--accent);
         color: var(--accent-text);
       }
-      .lumina-sel-action.primary:hover { background: var(--accent-hover); }
-      .lumina-sel-action:not(.primary):hover { background: var(--surface); }
+      .nour-sel-action.primary:hover { background: var(--accent-hover); }
+      .nour-sel-action:not(.primary):hover { background: var(--surface); }
 
       /* Floating Premium Mini-Player Dock */
-      .lumina-dock {
+      .nour-dock {
         position: fixed;
         right: 22px;
         bottom: 22px;
@@ -291,8 +298,8 @@
         z-index: 2147483647;
         transition: width 0.2s ease, border-radius 0.2s ease;
       }
-      .lumina-dock.visible { display: flex; }
-      .lumina-dock.minimized {
+      .nour-dock.visible { display: flex; }
+      .nour-dock.minimized {
         width: auto;
         padding: 8px 12px;
         border-radius: 999px;
@@ -300,8 +307,22 @@
         align-items: center;
         gap: 8px;
       }
-      .lumina-dock.minimized .dock-body { display: none; }
-      .lumina-dock.minimized .dock-header { gap: 8px; }
+      .nour-dock.minimized .dock-body { display: none; }
+      .nour-dock.minimized .dock-header { gap: 8px; }
+      /* Mini play/pause: hidden in the full player, shown as a round accent button when minimized */
+      .icon-btn.mini-only { display: none; }
+      .nour-dock.minimized .icon-btn.mini-only {
+        display: inline-flex;
+        background: var(--accent); color: var(--accent-text);
+        border-radius: 999px; width: 30px; height: 30px; font-size: 12px;
+      }
+      .nour-dock.minimized .icon-btn.mini-only:hover { background: var(--accent-hover); color: var(--accent-text); }
+      /* Detection eye: open eye when on, crossed-out faded eye when off */
+      #detectBtn .eye-off { display: none; }
+      #detectBtn[aria-pressed="false"] .eye-on { display: none; }
+      #detectBtn[aria-pressed="false"] .eye-off { display: inline; }
+      #detectBtn[aria-pressed="false"] { opacity: 0.6; }
+      #detectBtn[aria-pressed="true"] { color: var(--accent); }
 
       .dock-header {
         display: flex;
@@ -446,23 +467,60 @@
         font-size: 11.5px; font-weight: 500; outline: none; cursor: pointer;
       }
       .voice-select:focus { border-color: var(--accent); }
+
+      /* Vertical layout (switched with the ⇅ button): a tall, narrow player */
+      .nour-dock.vertical { width: 212px; }
+      /* Header: title on top, buttons underneath, both centred */
+      .nour-dock.vertical .dock-header { flex-direction: column; align-items: stretch; }
+      .nour-dock.vertical .brand { justify-content: center; flex-wrap: wrap; }
+      .nour-dock.vertical .header-actions { justify-content: center; flex-wrap: wrap; gap: 1px; }
+      /* Controls stack: transport buttons on one line, speed below */
+      .nour-dock.vertical .controls-row { flex-direction: column; align-items: stretch; }
+      .nour-dock.vertical .transport { justify-content: center; flex-wrap: wrap; }
+      /* More room for the words being read */
+      .nour-dock.vertical .transcript-box { max-height: 170px; }
+      /* Minimized + vertical: a slim pill standing upright, buttons in a column */
+      .nour-dock.minimized.vertical { width: auto; flex-direction: column; padding: 10px 7px; border-radius: 22px; }
+      .nour-dock.minimized.vertical .dock-header,
+      .nour-dock.minimized.vertical .brand,
+      .nour-dock.minimized.vertical .header-actions { flex-direction: column; flex-wrap: nowrap; }
+      /* Hide the long words so the upright pill stays narrow */
+      .nour-dock.minimized.vertical .brand-title,
+      .nour-dock.minimized.vertical .status-pill { display: none; }
+      /* The layout button shows which way it will switch */
+      #layoutBtn[aria-pressed="true"] { color: var(--accent); }
+
+      /* Paste-anything box (opened with the 📋 button) */
+      .paste-panel { display: none; flex-direction: column; gap: 6px; }
+      .paste-panel.open { display: flex; }
+      .paste-panel textarea {
+        width: 100%; box-sizing: border-box; min-height: 70px; max-height: 160px; resize: vertical;
+        padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border);
+        background: var(--surface); color: var(--text);
+        font-size: 12.5px; line-height: 1.4; font-family: inherit; outline: none;
+      }
+      .paste-panel textarea:focus { border-color: var(--accent); }
+      .paste-actions { display: flex; gap: 6px; justify-content: flex-end; }
+      #pasteBtn[aria-expanded="true"] { color: var(--accent); }
+      /* Hide the paste box when the player is minimized */
+      .nour-dock.minimized .paste-panel { display: none; }
     </style>
 
-    <div class="lumina-root" id="luminaRoot" data-theme="light">
+    <div class="nour-root" id="nourRoot" data-theme="light">
       <!-- Single Clutter-Free Hover Button -->
-      <button class="lumina-hover-btn" id="hoverBtn" type="button" title="Start reading from here">
+      <button class="nour-hover-btn" id="hoverBtn" type="button" title="Start reading from here">
         <span class="dot"></span>
         <span id="hoverBtnLabel">▶ Read</span>
       </button>
 
       <!-- Selection Floating Pill -->
-      <div class="lumina-selection-pill" id="selectionPill" role="toolbar" aria-label="Nour Read Selection">
-        <button class="lumina-sel-action primary" id="selReadOnlyBtn" type="button">▶ Read Selection</button>
-        <button class="lumina-sel-action" id="selStartHereBtn" type="button" title="Read from this paragraph onward">📍 From Here</button>
+      <div class="nour-selection-pill" id="selectionPill" role="toolbar" aria-label="Nour Read Selection">
+        <button class="nour-sel-action primary" id="selReadOnlyBtn" type="button">▶ Read Selection</button>
+        <button class="nour-sel-action" id="selStartHereBtn" type="button" title="Read from this paragraph onward">📍 From Here</button>
       </div>
 
       <!-- Floating Player Dock -->
-      <div class="lumina-dock" id="playerDock" role="region" aria-label="Nour Read Player">
+      <div class="nour-dock" id="playerDock" role="region" aria-label="Nour Read Player">
         <div class="dock-header" id="dockDragHandle">
           <div class="brand">
             <!-- Open-book + listening icon (replaces the old music note) -->
@@ -479,6 +537,17 @@
             <span class="status-pill" id="statusPill">Ready</span>
           </div>
           <div class="header-actions">
+            <!-- Play / Pause, shown only when the player is minimized (the full player has its own big button) -->
+            <button class="icon-btn mini-only" id="miniPlayBtn" type="button" title="Play / Pause" aria-label="Play">▶</button>
+            <!-- Turn hover detection (paragraph, table, picture and graph buttons) on or off on every site -->
+            <button class="icon-btn" id="detectBtn" type="button" aria-pressed="true" title="Hover detection is ON: click to stop detecting words, tables, pictures and graphs">
+              <svg class="eye-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+            </button>
+            <!-- Open a box to paste any text and hear it read aloud -->
+            <button class="icon-btn" id="pasteBtn" type="button" aria-expanded="false" title="Paste text to read aloud">📋</button>
+            <!-- Switch the player between wide (horizontal) and tall (vertical) -->
+            <button class="icon-btn" id="layoutBtn" type="button" aria-pressed="false" title="Switch to vertical player">⇅</button>
             <button class="icon-btn" id="themeToggleBtn" type="button" title="Switch Light / Dark mode">🌙</button>
             <button class="icon-btn" id="minimizeBtn" type="button" title="Minimize player">–</button>
             <button class="icon-btn" id="closeDockBtn" type="button" title="Close player">✕</button>
@@ -486,6 +555,14 @@
         </div>
 
         <div class="dock-body">
+          <!-- Paste box: type or paste anything, pick a voice below, then press Read -->
+          <div class="paste-panel" id="pastePanel">
+            <textarea id="pasteInput" placeholder="Paste or type any text here…" aria-label="Text to read aloud" maxlength="50000"></textarea>
+            <div class="paste-actions">
+              <button class="ctrl-btn" id="pasteClearBtn" type="button">Clear</button>
+              <button class="play-btn" id="pasteReadBtn" type="button">▶ Read it</button>
+            </div>
+          </div>
           <div class="transcript-box">
             <div class="transcript-meta">
               <span id="transcriptKind">Now Reading</span>
@@ -524,7 +601,7 @@
 
   // Grab Shadow DOM references
   const $ = (id) => shadow.getElementById(id);
-  const rootEl = $('luminaRoot');
+  const rootEl = $('nourRoot');
   const hoverBtn = $('hoverBtn');
   const hoverBtnLabel = $('hoverBtnLabel');
   const selectionPill = $('selectionPill');
@@ -536,6 +613,16 @@
   const statusPill = $('statusPill');
   const themeToggleBtn = $('themeToggleBtn');
   const minimizeBtn = $('minimizeBtn');
+  // Mini play/pause and the hover-detection on/off eye
+  const miniPlayBtn = $('miniPlayBtn');
+  const detectBtn = $('detectBtn');
+  // Vertical-layout button, and the paste box with its buttons
+  const layoutBtn = $('layoutBtn');
+  const pasteBtn = $('pasteBtn');
+  const pastePanel = $('pastePanel');
+  const pasteInput = $('pasteInput');
+  const pasteReadBtn = $('pasteReadBtn');
+  const pasteClearBtn = $('pasteClearBtn');
   const closeDockBtn = $('closeDockBtn');
   const transcriptKind = $('transcriptKind');
   const transcriptCounter = $('transcriptCounter');
@@ -561,6 +648,18 @@
     const resolved = resolveTheme(state.settings.theme);
     rootEl.setAttribute('data-theme', resolved);
     themeToggleBtn.textContent = resolved === 'dark' ? '☀️' : '🌙';
+  }
+
+  // Show the eye as open (detecting) or crossed out (not detecting), with a matching tooltip
+  function updateDetectBtn() {
+    // Current setting
+    const on = Boolean(state.settings.hoverButtonsEnabled);
+    // The CSS swaps the icon based on this
+    detectBtn.setAttribute('aria-pressed', String(on));
+    // Tooltip explains what a click will do
+    detectBtn.title = on
+      ? 'Hover detection is ON: click to stop detecting words, tables, pictures and graphs'
+      : 'Hover detection is OFF: click to detect words, tables, pictures and graphs again';
   }
 
   function populateVoiceSelect() {
@@ -618,6 +717,10 @@
     const stored = await chrome.storage.local.get(Object.keys(state.settings));
     state.settings = { ...state.settings, ...stored };
     applyTheme();
+    // Show the saved detection on/off state on the eye button
+    updateDetectBtn();
+    // Show the player in the saved layout (wide or tall)
+    applyDockLayout();
     speedBtn.textContent = `${Number(state.settings.rate).toFixed(2).replace(/\.00$/, '.0')}x`;
     populateVoiceSelect();
   }
@@ -669,6 +772,10 @@
       }
     }
     if (themeChanged) applyTheme();
+    // Detection switched in the popup or another tab: update the eye here too
+    if ('hoverButtonsEnabled' in changes) updateDetectBtn();
+    // Layout switched in the popup or another tab: change it here too
+    if ('dockVertical' in changes) applyDockLayout();
     if (voiceChanged) {
       populateVoiceSelect();
       if (state.isPlaying && !state.isPaused) speakCurrent();
@@ -701,8 +808,8 @@
   // --- 3. Smart Webpage Content Extraction (Skips Nav/Ads/Hidden Junk) ---
   function isVisible(el) {
     if (!el || !(el instanceof Element)) return false;
-    // Allow readable sidebars/infoboxes (<aside>); only skip Lumina itself, navbars, footers, and hidden nodes
-    if (el.closest('#lumina-read-aloud-root, nav, footer, script, style, noscript, [aria-hidden="true"]')) {
+    // Allow readable sidebars/infoboxes (<aside>); only skip Nour Read itself, navbars, footers, and hidden nodes
+    if (el.closest('#nour-read-root, nav, footer, script, style, noscript, [aria-hidden="true"]')) {
       return false;
     }
     const style = window.getComputedStyle(el);
@@ -797,7 +904,7 @@
       if (state.settings.skipLinksAndCode && el.closest('pre, code, .toc, .sidebar, .breadcrumb, [role="navigation"]')) continue;
 
       if (el.tagName === 'TABLE') {
-        const narrated = window.LuminaTableNarrator.describeTable(el);
+        const narrated = window.NourTableNarrator.describeTable(el);
         if (narrated.chunks.length > 0) {
           narrated.chunks.forEach((chunk, idx) => {
             blocks.push({
@@ -880,7 +987,7 @@
   // --- 4. Dual-Engine Speech Playback (24kHz Neural Bridge + All Browser Languages) ---
   function clearActiveHighlight() {
     if (state.activeHighlightEl) {
-      state.activeHighlightEl.classList.remove('lumina-active-reading-block');
+      state.activeHighlightEl.classList.remove('nour-active-reading-block');
       state.activeHighlightEl = null;
     }
   }
@@ -888,7 +995,7 @@
   function highlightElement(el) {
     clearActiveHighlight();
     if (!el || !state.settings.highlightReading) return;
-    el.classList.add('lumina-active-reading-block');
+    el.classList.add('nour-active-reading-block');
     state.activeHighlightEl = el;
     if (state.settings.autoScroll) {
       const rect = el.getBoundingClientRect();
@@ -1170,6 +1277,9 @@
     const activelySpeaking = state.isPlaying && !state.isPaused;
     playIcon.textContent = activelySpeaking ? '⏸' : '▶';
     playLabel.textContent = activelySpeaking ? 'Pause' : state.isPaused ? 'Resume' : 'Play';
+    // Keep the minimized player's button in step with the big one
+    miniPlayBtn.textContent = activelySpeaking ? '⏸' : '▶';
+    miniPlayBtn.setAttribute('aria-label', activelySpeaking ? 'Pause' : 'Play');
     // Animate the subtle dock soundwave bars only while actively speaking
     if (dockSoundwave) dockSoundwave.classList.toggle('speaking', activelySpeaking);
   }
@@ -1180,7 +1290,7 @@
   function isMeaningfulVisual(el) {
     if (!el || !(el instanceof Element)) return false;
     // Skip elements inside our own Shadow DOM host or hidden containers
-    if (el.closest('#lumina-read-aloud-root, [aria-hidden="true"]')) return false;
+    if (el.closest('#nour-read-root, [aria-hidden="true"]')) return false;
     const style = window.getComputedStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) return false;
     const r = el.getBoundingClientRect();
@@ -1210,9 +1320,9 @@
     // Walk up at most 5 parent levels looking for a focused text container
     for (let depth = 0; depth < 5 && cur && cur !== document.body; depth++) {
       const tag = cur.tagName;
-      // Stop if we hit a navigation bar, form control, or Lumina itself
+      // Stop if we hit a navigation bar, form control, or Nour Read itself
       if (/^(NAV|FOOTER|BUTTON|INPUT|TEXTAREA|SELECT|SCRIPT|STYLE)$/.test(tag)) return null;
-      if (cur.id === 'lumina-read-aloud-root') return null;
+      if (cur.id === 'nour-read-root') return null;
 
       // Count text directly inside this container or inside its inline spans/bold/links
       const inlineLen = getInlineTextLength(cur);
@@ -1234,8 +1344,8 @@
   // Find the best readable target (table, picture/graph, or text) under the mouse pointer
   function findHoverTarget(el, clientX, clientY) {
     if (!el || !(el instanceof Element)) return null;
-    // Never trigger inside Lumina's own UI, site navigation, footers, or form inputs
-    if (el.closest('#lumina-read-aloud-root, nav, footer, button, input, textarea, select, [role="navigation"]')) {
+    // Never trigger inside Nour Read's own UI, site navigation, footers, or form inputs
+    if (el.closest('#nour-read-root, nav, footer, button, input, textarea, select, [role="navigation"]')) {
       return null;
     }
 
@@ -1255,19 +1365,24 @@
         }
       }
 
-      // Priority 2: Meaningful Picture, SVG Chart, Canvas Graph, or [role="img"] (checked BEFORE <a> links so Google Images works!)
+      // Priority 2: Meaningful Picture OR Genuine Graph/Chart (ignores Google Maps canvases, map tiles, UI icons, logos)
       for (const node of stack) {
-        // Direct match on img, canvas, svg, or ARIA image
-        const directVisual = node.closest('img, canvas, svg, [role="img"]');
+        const directVisual = node.closest('img, canvas, svg');
         if (directVisual && isMeaningfulVisual(directVisual)) {
-          return { el: directVisual, kind: 'visual' };
+          const visualType = window.NourImageDescriber.classifyVisualElement(directVisual);
+          if (visualType === 'chart' || visualType === 'image') {
+            return { el: directVisual, kind: visualType };
+          }
         }
-        // Check if hovering a tight wrapper like <figure>, <picture>, or an image card overlay
+        // Check if hovering a tight wrapper like <figure> or <picture>
         const wrapper = node.closest('figure, picture');
         if (wrapper) {
           const innerVisual = wrapper.querySelector('img, canvas, svg');
           if (innerVisual && isMeaningfulVisual(innerVisual)) {
-            return { el: innerVisual, kind: 'visual' };
+            const visualType = window.NourImageDescriber.classifyVisualElement(innerVisual);
+            if (visualType === 'chart' || visualType === 'image') {
+              return { el: innerVisual, kind: visualType };
+            }
           }
         }
       }
@@ -1359,7 +1474,7 @@
     }
     // Remove the subtle outline from the previously hovered element
     if (state.hoveredEl && state.hoveredEl !== target) {
-      state.hoveredEl.classList.remove('lumina-hover-target-outline');
+      state.hoveredEl.classList.remove('nour-hover-target-outline');
     }
     state.hoveredEl = target;
     state.hoverKind = kind;
@@ -1373,17 +1488,19 @@
       return;
     }
 
-    // Show a soft dashed outline on the element so you know exactly what Lumina will read/describe
-    target.classList.add('lumina-hover-target-outline');
+    // Show a soft dashed outline on the element so you know exactly what Nour Read will read/describe
+    target.classList.add('nour-hover-target-outline');
 
     // Choose the clearest label and tooltip for this element type
     if (kind === 'table') {
       hoverBtnLabel.textContent = '📊 Read Table';
       hoverBtn.title = 'Describe this table clearly';
-    } else if (kind === 'visual') {
-      const isChart = window.LuminaImageDescriber.isLikelyChartOrGraph(target);
-      hoverBtnLabel.textContent = isChart ? '📈 Describe Graph' : '🖼️ Describe Picture';
-      hoverBtn.title = isChart ? 'Describe this graph or chart' : 'Describe this picture';
+    } else if (kind === 'chart') {
+      hoverBtnLabel.textContent = '📈 Describe Graph';
+      hoverBtn.title = 'Describe this graph and its statistics';
+    } else if (kind === 'image') {
+      hoverBtnLabel.textContent = '🖼️ Describe Picture';
+      hoverBtn.title = 'Describe what is happening in this picture';
     } else {
       hoverBtnLabel.textContent = '▶ From here';
       hoverBtn.title = 'Start reading from this block';
@@ -1393,13 +1510,26 @@
     positionHoverButtonNearCursor(true);
     hoverBtn.classList.add('visible');
     state.hoverBtnVisible = true;
+    state.dismissedHoverEl = null;
+
+    // Auto-dismiss after 2.2 seconds if not clicked so the button never lingers in your way!
+    if (state.hoverAutoDismissTimer) clearTimeout(state.hoverAutoDismissTimer);
+    state.hoverAutoDismissTimer = setTimeout(() => {
+      state.hoverAutoDismissTimer = null;
+      state.dismissedHoverEl = state.hoveredEl;
+      hideHoverButton(true);
+    }, 2200);
   }
 
-  // Smoothly fade out the hover button after a generous grace period so you can reach it easily
+  // Snappy fade-out (160ms) when moving off a target
   function hideHoverButton(immediate) {
     if (state.hoverIntentTimer) {
       clearTimeout(state.hoverIntentTimer);
       state.hoverIntentTimer = null;
+    }
+    if (state.hoverAutoDismissTimer) {
+      clearTimeout(state.hoverAutoDismissTimer);
+      state.hoverAutoDismissTimer = null;
     }
     state.pendingHoverEl = null;
     state.pendingHoverKind = null;
@@ -1408,21 +1538,26 @@
       hoverBtn.classList.remove('visible');
       state.hoverBtnVisible = false;
       if (state.hoveredEl) {
-        state.hoveredEl.classList.remove('lumina-hover-target-outline');
+        state.hoveredEl.classList.remove('nour-hover-target-outline');
       }
       state.hoveredEl = null;
       state.hoverKind = null;
     };
-    // 450ms grace lets you comfortably glide onto the button to click it
     if (immediate) doHide();
-    else state.hoverHideTimer = setTimeout(doHide, 450);
+    else state.hoverHideTimer = setTimeout(doHide, 160);
   }
 
-  // Smooth, jitter-free mousemove with RAF throttle + mouse-following pill + freeze-to-click
+  // Smooth, jitter-free mousemove with RAF throttle + mouse-following pill + 2.2s auto-dismiss
   document.addEventListener(
     'mousemove',
     (e) => {
-      if (!state.settings.hoverButtonsEnabled || isCurrentSiteMuted()) return;
+      if (
+        !state.settings.hoverButtonsEnabled ||
+        isCurrentSiteMuted() ||
+        (window.NourImageDescriber && window.NourImageDescriber.isInteractiveSpatialApp())
+      ) {
+        return;
+      }
       // Always record the latest cursor position
       state.lastPointerX = e.clientX;
       state.lastPointerY = e.clientY;
@@ -1432,6 +1567,10 @@
         if (state.hoverHideTimer) {
           clearTimeout(state.hoverHideTimer);
           state.hoverHideTimer = null;
+        }
+        if (state.hoverAutoDismissTimer) {
+          clearTimeout(state.hoverAutoDismissTimer);
+          state.hoverAutoDismissTimer = null;
         }
         return;
       }
@@ -1444,6 +1583,10 @@
         state.hoverRafPending = false;
         const found = findHoverTarget(targetNode, pointerX, pointerY);
         if (found) {
+          // If the pill already auto-dismissed on this exact element, don't pop it back up until you move to a new one
+          if (found.el === state.dismissedHoverEl) return;
+          state.dismissedHoverEl = null;
+
           // Cancel any hide countdown as soon as the cursor is on a valid target
           if (state.hoverHideTimer) {
             clearTimeout(state.hoverHideTimer);
@@ -1467,6 +1610,7 @@
             showHoverButton(found.el, found.kind);
           }, delay);
         } else {
+          state.dismissedHoverEl = null;
           if (state.hoverIntentTimer) {
             clearTimeout(state.hoverIntentTimer);
             state.hoverIntentTimer = null;
@@ -1500,7 +1644,11 @@
 
   hoverBtn.addEventListener('mouseenter', () => {
     if (state.hoverHideTimer) clearTimeout(state.hoverHideTimer);
-    if (state.hoveredEl) state.hoveredEl.classList.add('lumina-hover-target-outline');
+    if (state.hoverAutoDismissTimer) {
+      clearTimeout(state.hoverAutoDismissTimer);
+      state.hoverAutoDismissTimer = null;
+    }
+    if (state.hoveredEl) state.hoveredEl.classList.add('nour-hover-target-outline');
     // Hover Pre-Warm: silently start fetching the first chunk of a hovered text block before you even click!
     const voiceId = state.settings.voiceId || 'ava_us';
     if (state.hoveredEl && state.hoverKind === 'text' && NEURAL_MAP[voiceId] && state.bridgeOnline) {
@@ -1525,7 +1673,7 @@
     if (!target) return;
 
     if (kind === 'table') {
-      const narrated = window.LuminaTableNarrator.describeTable(target);
+      const narrated = window.NourTableNarrator.describeTable(target);
       readCustomQueue(
         narrated.chunks.map((chunk, i) => ({
           el: target,
@@ -1533,7 +1681,7 @@
           label: i === 0 ? `📊 Table: ${narrated.title}` : `📊 ${narrated.title} (${i + 1}/${narrated.chunks.length})`
         }))
       );
-    } else if (kind === 'visual') {
+    } else if (kind === 'chart' || kind === 'image') {
       await describeAndSpeakVisual(target);
     } else {
       startReadingFromElement(target);
@@ -1544,14 +1692,14 @@
     showDock();
     highlightElement(el);
     updateDockUI('Analyzing picture / graph so I can describe it clearly...', 'Visual Narrator', 'Analyzing...');
-    const result = await window.LuminaImageDescriber.describeElement(el);
+    const result = await window.NourImageDescriber.describeElement(el);
+    // When the AI looked at the pixels it already says what the visual is ("A photo of...",
+    // "A bar chart showing..."), so the label stays neutral instead of guessing "graph"
     const label =
-      result.kind === 'chart'
-        ? result.source === 'ai-vision'
-          ? '📈 AI Graph Description'
-          : '📈 Graph Description'
-        : result.source === 'ai-vision'
-        ? '🖼️ AI Picture Description'
+      result.source === 'ai-vision'
+        ? '🔍 AI Description'
+        : result.kind === 'chart'
+        ? '📈 Graph Description'
         : '🖼️ Picture Description';
 
     // Split long image/graph descriptions into short chunks so 24kHz synthesis stays fast
@@ -1674,6 +1822,95 @@
     chrome.storage.local.set({ theme: nextTheme });
   });
 
+  // Mini play/pause does exactly what the big Play button does
+  miniPlayBtn.addEventListener('click', togglePlayPause);
+
+  // Keep the dragged player fully on screen (it changes size when the layout changes)
+  function keepDockOnScreen() {
+    // Only needed after the player was dragged (it then uses left/top)
+    if (!playerDock.style.left) return;
+    // Work out the furthest it may go right and down
+    const maxLeft = Math.max(8, window.innerWidth - playerDock.offsetWidth - 8);
+    const maxTop = Math.max(8, window.innerHeight - playerDock.offsetHeight - 8);
+    // Pull it back inside if it now sticks out
+    playerDock.style.left = `${Math.min(parseFloat(playerDock.style.left) || 8, maxLeft)}px`;
+    playerDock.style.top = `${Math.min(parseFloat(playerDock.style.top) || 8, maxTop)}px`;
+  }
+
+  // Show the player wide or tall, depending on the saved setting
+  function applyDockLayout() {
+    // true = tall and narrow
+    const vertical = Boolean(state.settings.dockVertical);
+    // Switch the look
+    playerDock.classList.toggle('vertical', vertical);
+    // Tell screen readers and the button's colour which mode is on
+    layoutBtn.setAttribute('aria-pressed', String(vertical));
+    // Tooltip says what a click will do next
+    layoutBtn.title = vertical ? 'Switch to horizontal player' : 'Switch to vertical player';
+    // Make sure the new shape still fits on screen
+    keepDockOnScreen();
+  }
+
+  // ⇅ button: flip between wide and tall, and save it (the popup and other tabs follow)
+  layoutBtn.addEventListener('click', () => {
+    state.settings.dockVertical = !state.settings.dockVertical;
+    applyDockLayout();
+    chrome.storage.local.set({ dockVertical: state.settings.dockVertical });
+  });
+
+  // 📋 button: open or close the paste box
+  pasteBtn.addEventListener('click', () => {
+    // Flip the box open/closed
+    const open = !pastePanel.classList.contains('open');
+    pastePanel.classList.toggle('open', open);
+    pasteBtn.setAttribute('aria-expanded', String(open));
+    // If minimized, open the full player so the box can be seen
+    if (open && state.playerMinimized) minimizeBtn.click();
+    // Put the cursor in the box, ready to paste
+    if (open) pasteInput.focus();
+    // The box may make the player taller: keep it on screen
+    keepDockOnScreen();
+  });
+
+  // Read whatever is in a piece of pasted text, using the chosen voice
+  function readPastedText(raw, label) {
+    // Clean the text the same way selected text is cleaned
+    const text = sanitizeForSpeech(raw || '');
+    // Nothing to read: show a hint instead
+    if (!text) {
+      showDock();
+      updateDockUI('Paste or type some text first, then press Read.', 'Tip', 'Ready');
+      return;
+    }
+    // Cut long text into speakable pieces and read them in order
+    const chunks = splitIntoChunks(text, 280);
+    readCustomQueue(chunks.map((c) => ({ el: null, text: c, label })));
+  }
+
+  // "Read it" button in the paste box
+  pasteReadBtn.addEventListener('click', () => readPastedText(pasteInput.value, 'Pasted Text'));
+  // "Clear" button empties the box
+  pasteClearBtn.addEventListener('click', () => { pasteInput.value = ''; pasteInput.focus(); });
+  // Stop the website's own keyboard shortcuts from firing while typing in the box
+  ['keydown', 'keyup', 'keypress'].forEach((type) => pasteInput.addEventListener(type, (e) => {
+    e.stopPropagation();
+    // Ctrl+Enter (or Cmd+Enter) reads the text straight away
+    if (type === 'keydown' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) readPastedText(pasteInput.value, 'Pasted Text');
+  }));
+
+  // Eye button: switch hover detection off or on (saved, so the popup and every tab follow it)
+  detectBtn.addEventListener('click', () => {
+    // Flip the setting
+    const enabled = !state.settings.hoverButtonsEnabled;
+    state.settings.hoverButtonsEnabled = enabled;
+    // Hide any hover button straight away when turning it off
+    if (!enabled) hideHoverButton(true);
+    // Update the eye, show a short status, and save the choice
+    updateDetectBtn();
+    statusPill.textContent = enabled ? 'Detection on' : 'Detection off';
+    chrome.storage.local.set({ hoverButtonsEnabled: enabled });
+  });
+
   minimizeBtn.addEventListener('click', () => {
     state.playerMinimized = !state.playerMinimized;
     playerDock.classList.toggle('minimized', state.playerMinimized);
@@ -1721,6 +1958,13 @@
         showDock();
         updateDockUI('Highlight any text first, or hover over a paragraph and click "▶ From here".', 'Tip', 'Ready');
       }
+      sendResponse({ ok: true });
+      return false;
+    }
+
+    // Text pasted into the popup's box: read it with the chosen voice
+    if (msg.type === 'CMD_READ_TEXT') {
+      readPastedText(typeof msg.text === 'string' ? msg.text.slice(0, 50000) : '', 'Pasted Text');
       sendResponse({ ok: true });
       return false;
     }

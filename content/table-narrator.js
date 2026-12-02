@@ -1,8 +1,8 @@
-// Lumina Read Aloud — Smart Table & SVG Graph Narrator
+// Nour Read — Smart Table & SVG Graph Narrator
 // Turns raw HTML tables and SVG/DOM charts into clear, structured, human-friendly spoken narration
 // so a listener who isn't looking at the screen understands the data effortlessly.
 
-window.LuminaTableNarrator = (() => {
+window.NourTableNarrator = (() => {
   function cleanText(str) {
     return (str || '').replace(/\s+/g, ' ').trim();
   }
