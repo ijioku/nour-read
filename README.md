@@ -1,6 +1,58 @@
-# Nour Read — Browser Read-Aloud Extension (Chrome / Edge / Brave)
+# Nour Read — Read-Aloud Browser Extension & Phone App
 
 **Nour Read** is a clean, clutter-free Manifest V3 browser extension that turns any webpage into an effortless listening experience. Hover over any paragraph, table, picture, or graph, click once, and listen in natural voices with automatic System / Light / Dark mode, live reading time remaining, and smart visual narration.
+
+There is also a free **Nour Read phone app** (an installable web app, or PWA) at **[nour-read.netlify.app](https://nour-read.netlify.app)**. It reads text copied from any app (WhatsApp, Claude, ChatGPT, email), photos of pages, PDFs and web links.
+
+**Jump to:** [Phone app (Android & iPhone)](#nour-read-phone-app-android--iphone) · [Browser extension install](#quick-install-30-seconds--works-out-of-the-box) · [Which browsers work](#which-browsers-work)
+
+---
+
+## Nour Read Phone App (Android & iPhone)
+
+### Install it as an app (PWA)
+
+No app store needed, and it's free.
+
+| Device | Steps |
+|---|---|
+| **Android (Chrome)** | Open [nour-read.netlify.app](https://nour-read.netlify.app) in **Chrome** → tap **⋮** (top right) → **Add to Home screen** → **Install**. |
+| **iPhone / iPad (Safari)** | Open the link in **Safari** → tap the **Share** button (square with arrow) → **Add to Home Screen** → **Add**. |
+| **Windows / Mac (Chrome or Edge)** | Open the link → click the **install icon** at the right of the address bar (a screen with a down arrow) → **Install**. You can then pin it to your taskbar or dock. |
+
+To **uninstall**: on Android, long-press the icon → **Uninstall**. On iPhone, long-press → **Remove App**. On a computer, open the app → **⋮** menu → **Uninstall Nour Read**.
+
+> **Tip:** On Android, install it from **Chrome**. The share feature below only works when the app was installed from Chrome (or Edge or Samsung Internet), not from Firefox-based browsers.
+
+### Android: read messages from WhatsApp and other apps
+
+**1. Read copied text (works in every app, including WhatsApp)**
+1. In WhatsApp, long-press the message → tap **Copy** (the two-pages icon).
+2. Open Nour Read → tap **📋 Read copied text** → tap **▶ Play**.
+3. The first time, allow **Clipboard** when your phone asks. If it doesn't ask, long-press in the paste box → **Paste** → **Read aloud**.
+
+**2. Share straight to Nour Read (no copying)**
+1. In any app with a **Share** option, select the text (or a link) → tap **Share** → choose **Nour Read**. This works in Chrome, the Claude and ChatGPT apps, Gmail, Notes and most others.
+2. Nour Read opens with the text ready → tap **▶ Play**. Sharing a web link reads the whole article.
+
+> WhatsApp usually offers only **Copy** and **Forward** for text messages, not Share. In WhatsApp, use **Read copied text** (option 1).
+> Don't see Nour Read in the Share menu? Make sure it's installed from Chrome, then restart your phone once so Android picks it up.
+
+### iPhone: your options
+
+iPhone web apps can't appear in the Share menu (Apple doesn't allow it), so use one of these:
+
+1. **Read copied text:** copy the message → open Nour Read → **📋 Read copied text**. Tap **Paste** when iPhone shows the little permission bubble.
+2. **One-tap Shortcut (closest to Android's Share):** this adds **Nour Read** to the iPhone Share menu.
+   1. Open the **Shortcuts** app → **+** → name it **Read with Nour Read**.
+   2. Tap the **ⓘ** (info) button → turn on **Show in Share Sheet** → set it to accept **Text** and **URLs**.
+   3. Add the action **URL Encode** (input: *Shortcut Input*).
+   4. Add the action **Text** with: `https://nour-read.netlify.app/?text=` followed by the **URL Encoded Text** variable.
+   5. Add the action **Open URLs** (input: that Text).
+   6. Now in any app: select text → **Share** → **Read with Nour Read**.
+   - **Bonus:** make a second copy that starts with **Get Clipboard** instead of the share input. Then go to **Settings → Accessibility → Touch → Back Tap → Double Tap** and choose it. Copy a WhatsApp message, double-tap the back of your phone, and it reads.
+   - The shortcut opens Nour Read in Safari rather than the home-screen app. That's normal, and it reads the same.
+3. **Built-in iPhone reader (free, no setup):** **Settings → Accessibility → Spoken Content** → turn on **Speak Selection** and **Speak Screen**. Select text in WhatsApp → **Speak**, or swipe down with two fingers from the top of the screen to hear the whole screen. It uses Apple's voices, not Nour Read's.
 
 ---
 
@@ -19,7 +71,22 @@ Nour Read works immediately with every voice built into your browser and operati
    - **Brave:** `brave://extensions`
 3. Turn **ON** **Developer mode** (top-right toggle).
 4. Click **Load unpacked** and select the `nour-read` folder.
-5. Pin **Nour Read** to your toolbar and open any webpage!
+5. Pin **Nour Read** to your toolbar (click the **puzzle-piece icon** → the **pin** next to Nour Read) and open any webpage!
+
+**To update:** run `git pull` in the folder (or download the ZIP again), then click the **↻ reload** arrow on Nour Read's card in the extensions page.
+**To uninstall:** on the extensions page, click **Remove** on Nour Read's card.
+
+### Which browsers work
+
+| Browser | Works? | Notes |
+|---|---|---|
+| **Google Chrome** | ✅ Yes | Recommended. Steps above. |
+| **Microsoft Edge** | ✅ Yes | Same steps (`edge://extensions`; the **Developer mode** switch is in the left sidebar). Edge also has free natural Microsoft voices built in, so you get good voices even without the bridge. |
+| **Brave, Opera, Vivaldi** (Chromium-based) | ✅ Should work | Same steps, but not fully tested. |
+| **Firefox, LibreWolf, Zen** | ❌ Not yet | These browsers need a different extension setup (Firefox-style background script and an add-on ID), so **Load unpacked** won't work and `about:debugging` will show an error. Firefox-family support is planned. Until then, use the **[phone/web app](https://nour-read.netlify.app)** in these browsers. |
+| **Safari** | ❌ No | Use the [web app](https://nour-read.netlify.app) instead. |
+
+> Extensions don't run on phones in Chrome. On a phone, use the **[Nour Read phone app](#nour-read-phone-app-android--iphone)**.
 
 ---
 
