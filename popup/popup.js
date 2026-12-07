@@ -131,7 +131,31 @@ async function sendToActiveTab(message) {
   }
 }
 
+// The website access Nour Read asks for (Firefox, LibreWolf and Zen make the user approve this; Chrome grants it at install)
+const SITE_ACCESS = { origins: ['https://*/*', 'http://*/*', 'http://127.0.0.1:47821/*', 'https://generativelanguage.googleapis.com/*'] };
+
+// Show the "Allow on all websites" banner only when this browser hasn't been given website access yet
+async function checkSiteAccess() {
+  // Ask the browser whether access is already granted (treat any error as "granted" so Chrome never shows the banner by mistake)
+  const granted = await chrome.permissions.contains(SITE_ACCESS).catch(() => true);
+  // Hide the banner when access is there, show it when it isn't
+  $('accessBanner').hidden = granted;
+}
+
+// When the button is clicked, show the browser's own permission prompt
+$('btnGrantAccess').addEventListener('click', async () => {
+  // Ask for access (this must run straight from the click, or the browser refuses)
+  const ok = await chrome.permissions.request(SITE_ACCESS).catch(() => false);
+  // Granted: swap the button for a note telling the user to reload the page they're on
+  if (ok) {
+    $('accessBanner').querySelector('p').textContent = 'Done! Reload the page you were on to start using Nour Read.';
+    $('btnGrantAccess').hidden = true;
+  }
+});
+
 async function init() {
+  // Check website access first, so the banner appears straight away if it's needed
+  checkSiteAccess();
   const stored = await chrome.storage.local.get(Object.keys(currentSettings));
   currentSettings = { ...currentSettings, ...stored };
 

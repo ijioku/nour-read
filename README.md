@@ -23,6 +23,7 @@ No app store needed, and it's free.
 To **uninstall**: on Android, long-press the icon → **Uninstall**. On iPhone, long-press → **Remove App**. On a computer, open the app → **⋮** menu → **Uninstall Nour Read**.
 
 > **Tip:** On Android, install it from **Chrome**. The share feature below only works when the app was installed from Chrome (or Edge or Samsung Internet), not from Firefox-based browsers.
+> On a computer, LibreWolf and Zen can't install web apps. Use the [browser extension](#install-on-librewolf-or-zen) there instead, or install the app from Chrome or Edge.
 
 ### Android: read messages from WhatsApp and other apps
 
@@ -83,8 +84,35 @@ Nour Read works immediately with every voice built into your browser and operati
 | **Google Chrome** | ✅ Yes | Recommended. Steps above. |
 | **Microsoft Edge** | ✅ Yes | Same steps (`edge://extensions`; the **Developer mode** switch is in the left sidebar). Edge also has free natural Microsoft voices built in, so you get good voices even without the bridge. |
 | **Brave, Opera, Vivaldi** (Chromium-based) | ✅ Should work | Same steps, but not fully tested. |
-| **Firefox, LibreWolf, Zen** | ❌ Not yet | These browsers need a different extension setup (Firefox-style background script and an add-on ID), so **Load unpacked** won't work and `about:debugging` will show an error. Firefox-family support is planned. Until then, use the **[phone/web app](https://nour-read.netlify.app)** in these browsers. |
+| **LibreWolf, Zen** | ✅ Yes | Tested. See [Install on LibreWolf or Zen](#install-on-librewolf-or-zen) below. |
+| **Firefox** | ⚠️ Temporary only | Normal Firefox only allows add-ons signed by Mozilla, so use **Option A** below (it's removed when Firefox closes). |
 | **Safari** | ❌ No | Use the [web app](https://nour-read.netlify.app) instead. |
+
+### Install on LibreWolf or Zen
+
+First make the install file. Download this repository (green **Code** button → **Download ZIP**, then extract it). Then, in the `nour-read` folder, run this in **PowerShell (Normal)**:
+
+```powershell
+tar -a -c -f nour-read.zip manifest.json background content popup icons; Move-Item nour-read.zip nour-read.xpi -Force
+```
+
+On Mac or Linux, run `zip -r nour-read.xpi manifest.json background content popup icons` instead.
+
+**Option A: quick test (removed when the browser closes)**
+1. Type `about:debugging#/runtime/this-firefox` in the address bar and press Enter.
+2. Click **Load Temporary Add-on…** → choose `manifest.json` inside the `nour-read` folder.
+
+**Option B: keep it installed (LibreWolf and Zen only)**
+1. Type `about:config` in the address bar → **Accept the Risk and Continue**.
+2. Search for `xpinstall.signatures.required` and set it to **false** (double-click it).
+3. Type `about:addons` → click the **⚙️ gear** → **Install Add-on From File…** → choose `nour-read.xpi` → **Add**.
+4. Click the **puzzle-piece icon** in the toolbar → **⚙️** next to Nour Read → **Pin to Toolbar**.
+
+> Step 2 lets this browser install add-ons that Mozilla hasn't signed. Only install add-on files you trust.
+
+**If the hover button doesn't appear:** open the Nour Read popup. If it shows **Allow on all websites**, click it, then reload the page. You can also go to `about:addons` → **Nour Read** → **Permissions** and turn on **Access your data for all websites**.
+
+**To update:** download the new version, make `nour-read.xpi` again, and install it the same way (it replaces the old one).
 
 > Extensions don't run on phones in Chrome. On a phone, use the **[Nour Read phone app](#nour-read-phone-app-android--iphone)**.
 

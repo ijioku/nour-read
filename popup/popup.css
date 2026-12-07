@@ -368,3 +368,29 @@ input[type="range"] {
 .paste-row { display: flex; align-items: center; gap: 6px; }
 /* The hint takes the spare space on the left; buttons sit on the right */
 .paste-hint { flex: 1; font-size: 11px; color: var(--muted); }
+
+/* Firefox / LibreWolf / Zen: the "Allow on all websites" banner (hidden once access is granted) */
+.access-banner {
+  /* Space it from the header and the buttons below */
+  margin: 0 0 12px;
+  /* Soft accent box so it stands out without shouting */
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  background: var(--accent-soft);
+}
+/* The short explanation text */
+.access-banner p {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-size: 13px;
+}
+/* Make the button fill the banner's width */
+.access-banner .btn {
+  width: 100%;
+}
+/* Keep the hidden attribute working even with the display rules above */
+.access-banner[hidden],
+.access-banner .btn[hidden] {
+  display: none;
+}
